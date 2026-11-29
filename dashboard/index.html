@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PSIRT Triage — EdgeGate product line</title>
+<style>
+  body, .viz-root {
+    color-scheme: light;
+    --surface-1:#ffffff; --surface-2:#f7f7f5; --border:#e3e3e0;
+    --text-primary:#191919; --text-secondary:#666666;
+    --series-1:#257de0; --series-2:#f47230;
+    --good:#008a17; --warning:#f2a600; --serious:#f47230; --critical:#ec4647;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) body, :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-1:#191919; --surface-2:#232323; --border:#363636;
+      --text-primary:#efefef; --text-secondary:#9c9c9c;
+      --series-1:#338ced; --series-2:#e76624;
+      --good:#0aac23; --warning:#d28e05; --serious:#e76624; --critical:#eb6263;
+    }
+  }
+  :root[data-theme="dark"] body, :root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --surface-1:#191919; --surface-2:#232323; --border:#363636;
+    --text-primary:#efefef; --text-secondary:#9c9c9c;
+    --series-1:#338ced; --series-2:#e76624;
+    --good:#0aac23; --warning:#d28e05; --serious:#e76624; --critical:#eb6263;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--surface-2); color:var(--text-primary);
+    font:15px/1.55 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:1120px; margin:0 auto; padding:32px 20px 72px; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
+  h1 { font-size:24px; margin:0 0 4px; letter-spacing:-0.01em; }
+  .sub { color:var(--text-secondary); font-size:14px; margin:0; }
+  .toggle { background:var(--surface-1); border:1px solid var(--border); color:var(--text-primary);
+    border-radius:8px; padding:7px 13px; font-size:13px; cursor:pointer; }
+  .banner { margin:20px 0 0; padding:11px 14px; border-radius:8px; background:var(--surface-1);
+    border:1px solid var(--border); color:var(--text-secondary); font-size:13px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(168px,1fr)); gap:12px; margin:20px 0 8px; }
+  .tile { background:var(--surface-1); border:1px solid var(--border); border-radius:12px; padding:16px 18px; }
+  .tile .label { font-size:12px; color:var(--text-secondary); text-transform:uppercase; letter-spacing:.05em; }
+  .tile .value { font-size:30px; font-weight:600; letter-spacing:-0.02em; margin-top:6px; font-variant-numeric:tabular-nums; }
+  .tile .note { font-size:12px; color:var(--text-secondary); margin-top:3px; }
+  section { background:var(--surface-1); border:1px solid var(--border); border-radius:12px; padding:20px 22px; margin-top:16px; }
+  h2 { font-size:16px; margin:0 0 4px; }
+  .lede { color:var(--text-secondary); font-size:13.5px; margin:0 0 18px; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th { text-align:left; font-weight:600; color:var(--text-secondary); font-size:12px;
+    text-transform:uppercase; letter-spacing:.04em; padding:8px 10px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  td { padding:9px 10px; border-bottom:1px solid var(--border); vertical-align:top; }
+  tr:last-child td { border-bottom:none; }
+  .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:600; white-space:nowrap; }
+  .pill::before { content:"● "; }
+  .p-p1 { background:color-mix(in srgb,var(--critical) 14%,transparent); color:var(--critical); }
+  .p-p2 { background:color-mix(in srgb,var(--serious) 16%,transparent); color:var(--serious); }
+  .p-p3 { background:color-mix(in srgb,var(--warning) 18%,transparent); color:var(--warning); }
+  .p-p4 { background:color-mix(in srgb,var(--good) 14%,transparent); color:var(--good); }
+  .p-ok { background:color-mix(in srgb,var(--good) 14%,transparent); color:var(--good); }
+  .legend { display:flex; gap:18px; align-items:center; font-size:12.5px; color:var(--text-secondary); margin-bottom:14px; flex-wrap:wrap; }
+  .swatch { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
+  svg { display:block; width:100%; height:auto; overflow:visible; }
+  .tick { font-size:11px; fill:var(--text-secondary); }
+  .barlabel { font-size:11px; fill:var(--text-primary); font-variant-numeric:tabular-nums; }
+  .axis { stroke:var(--border); stroke-width:1; }
+  .grid { stroke:var(--border); stroke-width:1; opacity:.55; }
+  .bar-g:hover rect { opacity:.78; }
+  .kev { color:var(--critical); font-weight:600; }
+  details { margin-top:6px; }
+  summary { cursor:pointer; font-size:12.5px; color:var(--text-secondary); }
+  .foot { color:var(--text-secondary); font-size:12.5px; margin-top:28px; }
+  .rationale { color:var(--text-secondary); font-size:12.5px; margin-top:3px; }
+</style>
+</head>
+<body class="viz-root">
+<div class="wrap">
+
+<header>
+  <div><h1 id="title">PSIRT Triage</h1><p class="sub" id="scope"></p></div>
+  <button class="toggle" id="themeBtn" type="button">Dark mode</button>
+</header>
+
+<div class="banner" id="banner"></div>
+<div class="tiles" id="tiles"></div>
+
+<section>
+  <h2>Where the queue goes</h2>
+  <p class="lede">Every bar is one product's raw scanner output. The solid portion is what survived
+     triage and needs customer action; the faded portion was ruled out with a VEX justification.</p>
+  <div class="legend">
+    <span><span class="swatch" style="background:var(--series-2)"></span>Affected — action required</span>
+    <span><span class="swatch" style="background:var(--series-1);opacity:.32"></span>Ruled out — VEX published</span>
+  </div>
+  <div id="funnel"></div>
+  <p class="lede" style="margin:14px 0 0" id="funnelNote"></p>
+</section>
+
+<section>
+  <h2>Remediation queue</h2>
+  <p class="lede">Ranked by exploitability, not severity. CVSS is the starting point; KEV listing,
+     EPSS and whether the product is externally exposed move items up, and a local-access requirement
+     moves them down.</p>
+  <div style="overflow-x:auto"><table id="queue"></table></div>
+</section>
+
+<section>
+  <h2>Ruled out, and why</h2>
+  <p class="lede">These are the statements that save a customer from re-investigating what the vendor
+     already analysed. Each carries a CycloneDX justification and the CSAF flag it maps to.</p>
+  <div style="overflow-x:auto"><table id="ruled"></table></div>
+</section>
+
+<section>
+  <h2>Products</h2>
+  <div style="overflow-x:auto"><table id="products"></table></div>
+</section>
+
+<p class="foot" id="foot"></p>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  const T = window.TRIAGE, S = T.summary, F = T.findings;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? "" : s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  const cssv = n => getComputedStyle(document.body).getPropertyValue(n).trim();
+
+  const CSAF_MAP = {
+    code_not_present: "vulnerable_code_not_present",
+    code_not_reachable: "vulnerable_code_not_in_execute_path",
+    protected_by_mitigating_control: "inline_mitigations_already_exist",
+    requires_configuration: "vulnerable_code_cannot_be_controlled_by_adversary",
+    requires_environment: "vulnerable_code_cannot_be_controlled_by_adversary"
+  };
+
+  const btn = $('themeBtn');
+  btn.addEventListener('click', () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+    btn.textContent = dark ? 'Dark mode' : 'Light mode';
+    funnel();
+  });
+
+  $('title').textContent = S.vendor + ' ProductCERT — component triage';
+  $('scope').textContent = `${S.products} products · ${S.components} components · advisory ${S.advisory_id} · as of ${S.as_of}`;
+  $('banner').innerHTML =
+    'Fictional products, real CVEs. The vulnerability data is a static snapshot bundled with the repo, '
+    + 'not a live feed. Output is a CycloneDX VEX document and a CSAF 2.0 advisory — '
+    + `<strong>${S.not_affected} of ${S.raw_matches} matches (${S.noise_removed_pct}%) closed with a published justification.</strong>`;
+
+  const p = S.priorities || {};
+  $('tiles').innerHTML = [
+    ['Raw matches', S.raw_matches, 'what a scanner reports'],
+    ['Need action', S.affected, `${S.noise_removed_pct}% of the queue closed`],
+    ['P1', p.P1 || 0, 'emergency advisory'],
+    ['KEV-listed', S.kev_affected, 'known exploited, among affected'],
+    ['VEX statements', S.raw_matches, 'one per match, both outcomes']
+  ].map(([l,v,n]) =>
+    `<div class="tile"><div class="label">${esc(l)}</div><div class="value">${esc(v)}</div><div class="note">${esc(n)}</div></div>`
+  ).join('');
+
+  function funnel() {
+    const ids = Object.keys(S.by_product);
+    const s1 = cssv('--series-1'), s2 = cssv('--series-2'), surf = cssv('--surface-1');
+    const padL = 108, padR = 150, padT = 8, rowH = 40, barH = 18;
+    const W = 860, H = padT + ids.length * rowH + 26;
+    const max = Math.max(...ids.map(i => S.by_product[i].raw));
+    const x = v => padL + (v / max) * (W - padL - padR);
+    let g = '';
+    for (let t = 0; t <= max; t += 2) {
+      g += `<line class="grid" x1="${x(t)}" y1="${padT}" x2="${x(t)}" y2="${padT + ids.length*rowH}"/>`
+         + `<text class="tick" x="${x(t)}" y="${padT + ids.length*rowH + 16}" text-anchor="middle">${t}</text>`;
+    }
+    ids.forEach((id, i) => {
+      const b = S.by_product[id], y = padT + i * rowH + 8;
+      const meta = S.product_meta[id];
+      g += `<g class="bar-g"><title>${esc(id)} — ${esc(meta.name)}
+${b.raw} raw matches, ${b.affected} affected, ${b.p1} P1
+exposure: ${esc(meta.network_exposure)}</title>`
+        + `<text class="barlabel" x="${padL-10}" y="${y+barH-4}" text-anchor="end">${esc(id)}</text>`
+        + `<rect x="${padL}" y="${y}" width="${Math.max(2,x(b.raw)-padL)}" height="${barH}" rx="4" fill="${s1}" opacity="0.32" stroke="${surf}" stroke-width="2"/>`
+        + `<rect x="${padL}" y="${y}" width="${Math.max(2,x(b.affected)-padL)}" height="${barH}" rx="4" fill="${s2}" stroke="${surf}" stroke-width="2"/>`
+        + `<text class="barlabel" x="${x(b.raw)+8}" y="${y+barH-4}">${b.affected} of ${b.raw}${b.p1 ? ' · ' + b.p1 + ' P1' : ''}</text>`
+        + `</g>`;
+    });
+    g += `<line class="axis" x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + ids.length*rowH}"/>`;
+    $('funnel').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Raw matches versus affected, by product">${g}</svg>`;
+  }
+
+  const pill = pr => `<span class="pill p-${(pr||'ok').toLowerCase()}">${esc(pr||'not affected')}</span>`;
+
+  $('queue').innerHTML =
+    '<thead><tr><th>Priority</th><th>CVE</th><th>Product</th><th>Component</th>'
+    + '<th class="num">CVSS</th><th>Why this rank</th><th>Fix</th></tr></thead><tbody>'
+    + F.filter(r => r.state === 'affected').map(r => `<tr>`
+      + `<td>${pill(r.priority)}<div class="rationale">${r.priority_score}</div></td>`
+      + `<td><code>${esc(r.cve)}</code>${r.alias ? `<div class="rationale">${esc(r.alias)}</div>` : ''}`
+        + `${r.kev ? '<div class="rationale kev">CISA KEV</div>' : ''}</td>`
+      + `<td>${esc(r.product_id)}<div class="rationale">${esc(r.exposure)}</div></td>`
+      + `<td><code>${esc(r.component)}</code><div class="rationale">${esc(r.installed)}</div></td>`
+      + `<td class="num">${r.cvss}</td>`
+      + `<td>${esc(r.priority_reason)}<div class="rationale">${esc(r.summary)}</div></td>`
+      + `<td><code>${esc(r.fixed_in)}</code></td></tr>`).join('')
+    + '</tbody>';
+
+  $('ruled').innerHTML =
+    '<thead><tr><th>CVE</th><th>Product</th><th>Component</th><th>CycloneDX justification</th>'
+    + '<th>CSAF flag</th><th>Analyst rationale</th></tr></thead><tbody>'
+    + F.filter(r => r.state === 'not_affected').map(r => `<tr>`
+      + `<td><code>${esc(r.cve)}</code>${r.alias ? `<div class="rationale">${esc(r.alias)}</div>` : ''}</td>`
+      + `<td>${esc(r.product_id)}</td>`
+      + `<td><code>${esc(r.component)}</code><div class="rationale">${esc(r.installed)}</div></td>`
+      + `<td><code>${esc(r.justification)}</code></td>`
+      + `<td><code>${esc(CSAF_MAP[r.justification] || '')}</code></td>`
+      + `<td>${esc(r.rationale)}</td></tr>`).join('')
+    + '</tbody>';
+
+  $('products').innerHTML =
+    '<thead><tr><th>Product</th><th>Version</th><th>Exposure</th><th>Deployment</th>'
+    + '<th class="num">Raw</th><th class="num">Affected</th><th class="num">P1</th></tr></thead><tbody>'
+    + Object.keys(S.by_product).map(id => {
+        const m = S.product_meta[id], b = S.by_product[id];
+        return `<tr><td>${esc(m.name)}<div class="rationale">${esc(id)}</div></td>`
+          + `<td><code>${esc(m.version)}</code></td><td>${esc(m.network_exposure)}</td>`
+          + `<td>${esc(m.deployment)}</td><td class="num">${b.raw}</td>`
+          + `<td class="num">${b.affected}</td><td class="num">${b.p1}</td></tr>`;
+      }).join('')
+    + '</tbody>';
+
+  const busiest = Object.keys(S.by_product).reduce((a,b) =>
+    S.by_product[a].raw >= S.by_product[b].raw ? a : b);
+  const bz = S.by_product[busiest];
+  const worst = Object.keys(S.by_product).reduce((a,b) =>
+    S.by_product[a].p1 >= S.by_product[b].p1 ? a : b);
+  const wz = S.by_product[worst];
+  $('funnelNote').textContent =
+    `${busiest} carries the most component matches (${bz.raw}) but only ${bz.affected} need action `
+    + `and none are P1 — a newer base and a hardened default configuration close the rest. `
+    + `${worst} has fewer matches (${wz.raw}) and every one of them lands, including ${wz.p1} P1. `
+    + `Component count is not exposure.`;
+
+  funnel();
+  $('foot').textContent = 'Generated by src/run.py. Fictional vendor and products; real CVE identifiers. '
+    + 'Vulnerability data is a bundled static snapshot, not a live feed.';
+})();
+</script>
+</body>
+</html>
